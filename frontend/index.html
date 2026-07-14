@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portal Clínica</title>
+
+  <!-- Bootstrap 5 (CDN) -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+
+  <!--
+    Fuera de Bootstrap solo hay: (1) la grilla de turnos y el panel sticky, y
+    (2) el re-tintado del color "primary" a verde/turquesa. Esto ultimo es la
+    forma estandar de tematizar Bootstrap sin recompilar: pisamos sus variables
+    de color. Todos los componentes (botones, badges, navbar) lo toman solos.
+  -->
+  <style>
+    .slot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: .5rem; }
+    .panel-sticky { position: sticky; top: 1rem; }
+    .cursor-pointer { cursor: pointer; }
+    #pantallaLogin { min-height: 100vh; }
+
+    /* ---- Tema verde/turquesa (color primary de la clinica) ---- */
+    :root { --bs-primary: #0d9488; --bs-primary-rgb: 13,148,136; }
+    .bg-primary        { background-color: #0d9488 !important; }
+    .text-primary      { color: #0d9488 !important; }
+    .border-primary    { border-color: #0d9488 !important; }
+    .bg-primary-subtle { background-color: #ccfbf1 !important; }
+    .text-bg-primary   { background-color: #0d9488 !important; color: #fff !important; }
+    .badge.text-bg-primary { background-color: #0d9488 !important; }
+    .btn-primary {
+      --bs-btn-bg: #0d9488; --bs-btn-border-color: #0d9488;
+      --bs-btn-hover-bg: #0f766e; --bs-btn-hover-border-color: #0f766e;
+      --bs-btn-active-bg: #0f766e; --bs-btn-active-border-color: #0f766e;
+      --bs-btn-disabled-bg: #0d9488; --bs-btn-disabled-border-color: #0d9488;
+    }
+    .btn-outline-primary {
+      --bs-btn-color: #0d9488; --bs-btn-border-color: #0d9488;
+      --bs-btn-hover-bg: #0d9488; --bs-btn-hover-border-color: #0d9488;
+      --bs-btn-active-bg: #0d9488; --bs-btn-active-border-color: #0d9488;
+    }
+    .nav-pills { --bs-nav-pills-link-active-bg: #0d9488; }
+    .list-group-item.active { background-color: #0d9488; border-color: #0d9488; }
+    .form-control:focus, .form-select:focus {
+      border-color: #5eead4; box-shadow: 0 0 0 .25rem rgba(13,148,136,.25);
+    }
+  </style>
+</head>
+<body class="bg-light">
+
+<!-- ============================================================= -->
+<!-- =======================  LOGIN  ============================= -->
+<!-- ============================================================= -->
+<div id="pantallaLogin" class="d-flex align-items-center justify-content-center py-5">
+  <div class="card shadow-sm" style="max-width: 420px; width: 100%;">
+    <div class="card-body p-4">
+      <div class="text-center mb-4">
+        <span class="d-inline-flex align-items-center justify-content-center bg-primary text-white rounded-circle mb-2"
+              style="width:56px;height:56px;">
+          <i class="bi bi-heart-pulse-fill fs-3"></i>
+        </span>
+        <h1 class="h4 mb-0">Clínica Privada</h1>
+        <div class="text-muted small">Portal de pacientes y profesionales</div>
+      </div>
+
+      <label class="form-label">Email</label>
+      <div class="input-group mb-3">
+        <span class="input-group-text"><i class="bi bi-envelope"></i></span>
+        <input id="loginEmail" type="email" class="form-control" placeholder="tu@email.com" autocomplete="username">
+      </div>
+
+      <label class="form-label">Contraseña</label>
+      <div class="input-group mb-2">
+        <span class="input-group-text"><i class="bi bi-lock"></i></span>
+        <input id="loginPassword" type="password" class="form-control" placeholder="••••••" autocomplete="current-password">
+      </div>
+
+      <div id="loginError" class="alert alert-danger py-2 small d-none"></div>
+
+      <button id="btnLogin" class="btn btn-primary w-100 mb-3">
+        <span id="loginSpinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+        Ingresar
+      </button>
+
+      <div class="text-center text-muted small mb-2">— cuentas de prueba —</div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-outline-primary btn-sm w-100" onclick="rellenar('paciente@demo.com')">
+          <i class="bi bi-person"></i> Paciente
+        </button>
+        <button class="btn btn-outline-secondary btn-sm w-100" onclick="rellenar('medico@demo.com')">
+          <i class="bi bi-clipboard2-pulse"></i> Profesional
+        </button>
+      </div>
+      <div class="form-text mt-2 text-center">Contraseña de ambas: <code>1234</code></div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ============================================================= -->
+<!-- ====================  APP (post-login)  ==================== -->
+<!-- ============================================================= -->
+<div id="app" class="d-none">
+
+  <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+    <div class="container">
+      <a class="navbar-brand d-flex align-items-center gap-2 fw-semibold" href="#">
+        <span class="d-inline-flex align-items-center justify-content-center bg-white text-primary rounded-circle"
+              style="width:36px;height:36px;"><i class="bi bi-heart-pulse-fill"></i></span>
+        Clínica <span class="badge bg-light text-primary">LOGO</span>
+      </a>
+      <div class="d-flex align-items-center gap-3 text-white">
+        <span class="small">
+          <i class="bi bi-person-circle"></i>
+          <span id="navUsuario"></span>
+          <span id="navRol" class="badge bg-light text-primary ms-1"></span>
+        </span>
+        <button class="btn btn-sm btn-outline-light" onclick="logout()">
+          <i class="bi bi-box-arrow-right"></i> Salir
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container my-4">
+
+    <!-- =================  PORTAL DEL PACIENTE  ================== -->
+    <div id="portalPaciente" class="d-none">
+      <h1 class="h4 mb-3">Hola, <span id="pacNombre"></span> <i class="bi bi-emoji-smile text-warning"></i></h1>
+
+      <ul class="nav nav-pills mb-4" role="tablist">
+        <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tabSacarTurno">
+          <i class="bi bi-calendar-plus"></i> Sacar turno</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tabMisTurnos"
+          onclick="renderMisTurnos()"><i class="bi bi-calendar-check"></i> Mis turnos</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tabEstudios"
+          onclick="renderEstudios()"><i class="bi bi-file-medical"></i> Estudios</button></li>
+      </ul>
+
+      <div class="tab-content">
+        <!-- SACAR TURNO -->
+        <div class="tab-pane fade show active" id="tabSacarTurno">
+          <div class="row g-4">
+            <div class="col-lg-7">
+              <div class="card shadow-sm mb-4">
+                <div class="card-header bg-white fw-semibold"><i class="bi bi-funnel"></i> Buscar profesional</div>
+                <div class="card-body">
+                  <div class="row g-3">
+                    <div class="col-md-4">
+                      <label class="form-label">Tipo</label>
+                      <select id="fTipo" class="form-select"><option value="">Todos</option></select>
+                    </div>
+                    <div class="col-md-4">
+                      <label class="form-label">Especialidad</label>
+                      <select id="fEspecialidad" class="form-select"><option value="">Todas</option></select>
+                    </div>
+                    <div class="col-md-4">
+                      <label class="form-label">Profesional</label>
+                      <select id="fProfesional" class="form-select"><option value="">Todos</option></select>
+                    </div>
+                    <div class="col-12">
+                      <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
+                        <input id="fTexto" class="form-control" placeholder="Buscar por nombre o especialidad...">
+                        <button class="btn btn-outline-secondary" onclick="limpiarFiltros()">Limpiar</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <h2 class="h6 text-muted mb-3"><span id="contadorProf">0</span> profesional(es)</h2>
+              <div id="listaProfesionales" class="row g-3"></div>
+            </div>
+
+            <div class="col-lg-5">
+              <div class="panel-sticky">
+                <div class="card shadow-sm">
+                  <div class="card-header bg-white fw-semibold"><i class="bi bi-clock"></i> Turnos disponibles</div>
+                  <div class="card-body" id="panelTurnos">
+                    <div class="text-center text-muted py-5">
+                      <i class="bi bi-hand-index-thumb fs-1 d-block mb-2"></i>
+                      Elegí un profesional para ver sus horarios.
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- MIS TURNOS -->
+        <div class="tab-pane fade" id="tabMisTurnos">
+          <div class="row g-4">
+            <div class="col-md-6">
+              <h2 class="h6 text-primary mb-3"><i class="bi bi-hourglass-split"></i> Pendientes</h2>
+              <div id="turnosPendientes"></div>
+            </div>
+            <div class="col-md-6">
+              <h2 class="h6 text-muted mb-3"><i class="bi bi-check2-all"></i> Realizados</h2>
+              <div id="turnosRealizados"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ESTUDIOS -->
+        <div class="tab-pane fade" id="tabEstudios">
+          <div class="card shadow-sm">
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr><th>Estudio</th><th>Solicitado por</th><th>Fecha</th><th>Estado</th></tr>
+                </thead>
+                <tbody id="tablaEstudios"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ===============  PORTAL DEL PROFESIONAL  ================= -->
+    <div id="portalProfesional" class="d-none">
+      <h1 class="h4 mb-3"><span id="profNombre"></span> <span id="profTipo" class="badge bg-secondary"></span></h1>
+
+      <ul class="nav nav-pills mb-4" role="tablist">
+        <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tabAgenda"
+          onclick="renderAgenda()"><i class="bi bi-calendar3"></i> Mi agenda</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tabPacientes">
+          <i class="bi bi-people"></i> Pacientes</button></li>
+      </ul>
+
+      <div class="tab-content">
+        <div class="tab-pane fade show active" id="tabAgenda">
+          <div class="card shadow-sm">
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead class="table-light"><tr><th>Fecha</th><th>Hora</th><th>Paciente</th><th>Estado</th></tr></thead>
+                <tbody id="tablaAgenda"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-pane fade" id="tabPacientes">
+          <div class="row g-4">
+            <div class="col-lg-4">
+              <div class="card shadow-sm">
+                <div class="card-header bg-white fw-semibold"><i class="bi bi-people"></i> Pacientes</div>
+                <div class="card-body">
+                  <input id="buscarPaciente" class="form-control mb-3" placeholder="Buscar paciente...">
+                  <div id="listaPacientes" class="list-group"></div>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-8">
+              <div id="fichaPaciente">
+                <div class="card shadow-sm">
+                  <div class="card-body text-center text-muted py-5">
+                    <i class="bi bi-person-lines-fill fs-1 d-block mb-2"></i>
+                    Seleccioná un paciente para ver su ficha.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- MODAL CONFIRMAR TURNO -->
+<div class="modal fade" id="modalReserva" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-calendar-plus"></i> Confirmar turno</h5>
+        <button class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body"><p id="modalResumen" class="mb-0"></p></div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button id="btnConfirmar" class="btn btn-primary">Confirmar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast-container position-fixed bottom-0 end-0 p-3">
+  <div id="toastMain" class="toast text-bg-success" role="alert">
+    <div class="toast-body"><i class="bi bi-check-circle"></i> <span id="toastMsg">Listo.</span></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+/* =========================================================================
+   CONEXION CON LA API
+   ========================================================================= */
+
+// Vacio = misma URL que el backend (porque el backend sirve este archivo).
+// Si algun dia servis el front aparte, poné acá: "http://localhost:3000"
+const API = "";
+
+/*
+  El token se guarda en una VARIABLE EN MEMORIA, a proposito.
+  Guardarlo en localStorage es comodo pero queda expuesto a XSS: cualquier
+  script inyectado en la pagina puede leerlo y robar la sesion.
+  Al vivir en memoria, se pierde al recargar (hay que loguearse de nuevo),
+  que es el precio de no dejarlo al alcance de un XSS.
+  En produccion, lo mas seguro es una cookie httpOnly + SameSite (el JS
+  ni siquiera puede leerla) -> ver README.
+*/
+let token = null;
+let usuario = null;   // { rol, pacienteId, profesionalId, nombre, tipo }
+
+/*
+  Helper unico para hablar con la API.
+  - Agrega el header Authorization con el JWT en cada request.
+  - Si la API responde 401 (token vencido/invalido) -> cierra sesion.
+  - Si responde 403 -> el backend te freno por permisos (RBAC).
+*/
+async function api(path, { method = "GET", body } = {}) {
+  const opciones = { method, headers: {} };
+  if (body !== undefined) {
+    opciones.headers["Content-Type"] = "application/json";
+    opciones.body = JSON.stringify(body);
+  }
+  if (token) opciones.headers["Authorization"] = "Bearer " + token;
+
+  const res = await fetch(API + path, opciones);
+
+  if (res.status === 401) { logout(); throw new Error("Sesión expirada. Ingresá de nuevo."); }
+
+  const datos = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(datos.error || `Error ${res.status}`);
+  return datos;
+}
+
+/* =========================================================================
+   LOGIN / LOGOUT
+   ========================================================================= */
+function rellenar(email) {
+  document.getElementById("loginEmail").value = email;
+  document.getElementById("loginPassword").value = "1234";
+}
+
+async function login() {
+  const email = document.getElementById("loginEmail").value.trim();
+  const password = document.getElementById("loginPassword").value;
+  const err = document.getElementById("loginError");
+  const spin = document.getElementById("loginSpinner");
+
+  err.classList.add("d-none");
+  spin.classList.remove("d-none");
+
+  try {
+    // El backend valida el email + la contraseña (comparando el hash con bcrypt)
+    // y devuelve el JWT firmado. Nada de esto se decide en el navegador.
+    const datos = await api("/api/auth/login", { method: "POST", body: { email, password } });
+    token = datos.token;
+
+    // Preguntamos al backend quienes somos SEGUN EL TOKEN (no confiamos en el cliente).
+    usuario = await api("/api/auth/me");
+    await mostrarApp();
+  } catch (e) {
+    err.textContent = e.message;
+    err.classList.remove("d-none");
+  } finally {
+    spin.classList.add("d-none");
+  }
+}
+
+document.getElementById("btnLogin").addEventListener("click", login);
+document.getElementById("loginPassword").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
+
+function logout() {
+  token = null; usuario = null; profSeleccionado = null; pacienteAbierto = null;
+  document.getElementById("app").classList.add("d-none");
+  document.getElementById("portalPaciente").classList.add("d-none");
+  document.getElementById("portalProfesional").classList.add("d-none");
+  document.getElementById("pantallaLogin").classList.remove("d-none");
+  document.getElementById("loginPassword").value = "";
+}
+
+async function mostrarApp() {
+  document.getElementById("pantallaLogin").classList.add("d-none");
+  document.getElementById("app").classList.remove("d-none");
+  document.getElementById("navUsuario").textContent = usuario.nombre || "";
+  document.getElementById("navRol").textContent = usuario.rol;
+
+  // Esto solo elige QUE MOSTRAR. Los permisos reales los aplica el backend:
+  // si un paciente pidiera datos de profesional, la API responde 403.
+  if (usuario.rol === "paciente")    await iniciarPortalPaciente();
+  if (usuario.rol === "profesional") await iniciarPortalProfesional();
+}
+
+/* =========================================================================
+   HELPERS
+   ========================================================================= */
+const HORA_INICIO = 8, HORA_FIN = 19, INTERVALO = 30;
+let profesionales = [];
+let profSeleccionado = null;
+let turnoEnConfirmacion = null;
+let pacienteAbierto = null;
+
+function generarHorarios() {
+  const s = [];
+  for (let h = HORA_INICIO; h < HORA_FIN; h++)
+    for (let m = 0; m < 60; m += INTERVALO)
+      s.push(`${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}`);
+  return s;
+}
+function toast(msg, tipo = "success") {
+  const el = document.getElementById("toastMain");
+  el.className = `toast text-bg-${tipo}`;
+  document.getElementById("toastMsg").textContent = msg;
+  bootstrap.Toast.getOrCreateInstance(el).show();
+}
+// Escapa texto antes de meterlo en el HTML -> evita XSS con datos de la base.
+function esc(t) {
+  return String(t ?? "").replace(/[&<>"']/g, c =>
+    ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+}
+const hoyISO = () => new Date().toISOString().split("T")[0];
+
+/* =========================================================================
+   ============  PORTAL PACIENTE  ============
+   ========================================================================= */
+async function iniciarPortalPaciente() {
+  document.getElementById("portalPaciente").classList.remove("d-none");
+  document.getElementById("pacNombre").textContent = usuario.nombre || "";
+  profesionales = await api("/api/profesionales");   // GET /api/profesionales
+  poblarFiltros();
+  renderProfesionales();
+  renderMisTurnos();
+}
+
+function poblarFiltros() {
+  const tipos = [...new Set(profesionales.map(p => p.tipo))].sort();
+  const esps  = [...new Set(profesionales.map(p => p.especialidad))].sort();
+  const sTipo = document.getElementById("fTipo");
+  const sEsp  = document.getElementById("fEspecialidad");
+  const sProf = document.getElementById("fProfesional");
+  sTipo.length = 1; sEsp.length = 1; sProf.length = 1;
+  tipos.forEach(t => sTipo.add(new Option(t, t)));
+  esps.forEach(e => sEsp.add(new Option(e, e)));
+  profesionales.forEach(p => sProf.add(new Option(`${p.nombre} — ${p.especialidad}`, p.id)));
+}
+
+function filtrarProfesionales() {
+  const t = document.getElementById("fTipo").value;
+  const e = document.getElementById("fEspecialidad").value;
+  const id = document.getElementById("fProfesional").value;
+  const txt = document.getElementById("fTexto").value.trim().toLowerCase();
+  return profesionales.filter(p =>
+    (!t || p.tipo === t) && (!e || p.especialidad === e) &&
+    (!id || p.id === Number(id)) &&
+    (!txt || p.nombre.toLowerCase().includes(txt) || (p.especialidad || "").toLowerCase().includes(txt)));
+}
+
+function renderProfesionales() {
+  const cont = document.getElementById("listaProfesionales");
+  const lista = filtrarProfesionales();
+  document.getElementById("contadorProf").textContent = lista.length;
+  if (!lista.length) { cont.innerHTML = `<div class="col-12"><div class="alert alert-warning mb-0">Sin resultados.</div></div>`; return; }
+  cont.innerHTML = lista.map(p => `
+    <div class="col-md-6">
+      <div class="card h-100 shadow-sm cursor-pointer ${profSeleccionado===p.id?'border-primary border-2':''}"
+           onclick="seleccionarProf(${p.id})">
+        <div class="card-body d-flex align-items-center gap-3">
+          <span class="d-inline-flex align-items-center justify-content-center bg-primary-subtle text-primary rounded-circle"
+                style="width:46px;height:46px;"><i class="bi bi-person-badge fs-4"></i></span>
+          <div>
+            <div class="fw-semibold">${esc(p.nombre)}</div>
+            <div class="text-muted small">${esc(p.especialidad)}</div>
+            <span class="badge bg-light text-secondary">${esc(p.tipo)}</span>
+          </div>
+        </div>
+      </div>
+    </div>`).join("");
+}
+
+async function seleccionarProf(id) {
+  profSeleccionado = id;
+  renderProfesionales();
+  await renderPanelTurnos();
+}
+
+// Dibuja el panel: selector de fecha + grilla de horarios de ESA fecha.
+async function renderPanelTurnos() {
+  const panel = document.getElementById("panelTurnos");
+  const p = profesionales.find(x => x.id === profSeleccionado);
+  if (!p) return;
+
+  const fechaActual = document.getElementById("inputFecha")?.value || hoyISO();
+
+  panel.innerHTML = `
+    <div class="mb-3">
+      <div class="fw-semibold">${esc(p.nombre)}</div>
+      <div class="text-muted small">${esc(p.especialidad)} · ${esc(p.tipo)}</div>
+    </div>
+    <label class="form-label small">Fecha</label>
+    <input id="inputFecha" type="date" class="form-control mb-3" value="${fechaActual}" min="${hoyISO()}"
+           onchange="renderPanelTurnos()">
+    <div id="gridSlots" class="text-center text-muted py-3">
+      <span class="spinner-border spinner-border-sm"></span> Cargando horarios...
+    </div>`;
+
+  try {
+    // GET /api/turnos/disponibilidad -> devuelve solo las horas ocupadas (no datos de nadie)
+    const { ocupados } = await api(`/api/turnos/disponibilidad?profesionalId=${p.id}&fecha=${fechaActual}`);
+    const tomados = new Set(ocupados);
+
+    document.getElementById("gridSlots").outerHTML = `
+      <div id="gridSlots" class="slot-grid">
+        ${generarHorarios().map(h => {
+          const ocup = tomados.has(h);
+          return `<button class="btn btn-sm ${ocup?'btn-outline-secondary disabled':'btn-outline-primary'}"
+                    ${ocup?'disabled':`onclick="abrirReserva('${h}')"`}>${h}</button>`;
+        }).join("")}
+      </div>
+      <div class="d-flex gap-3 mt-3 small text-muted">
+        <span><i class="bi bi-square-fill text-primary"></i> Disponible</span>
+        <span><i class="bi bi-square-fill text-secondary"></i> Ocupado</span>
+      </div>`;
+  } catch (e) {
+    document.getElementById("gridSlots").innerHTML =
+      `<div class="alert alert-danger mb-0">${esc(e.message)}</div>`;
+  }
+}
+
+const modalReserva = new bootstrap.Modal(document.getElementById("modalReserva"));
+
+function abrirReserva(hora) {
+  const p = profesionales.find(x => x.id === profSeleccionado);
+  const fecha = document.getElementById("inputFecha").value;
+  turnoEnConfirmacion = { profesionalId: p.id, fecha, hora };
+  document.getElementById("modalResumen").innerHTML =
+    `Turno con <strong>${esc(p.nombre)}</strong><br>
+     el <strong>${esc(fecha)}</strong> a las <strong>${esc(hora)} hs</strong>.`;
+  modalReserva.show();
+}
+
+document.getElementById("btnConfirmar").addEventListener("click", async () => {
+  /* POST /api/turnos
+     Fijate que NO mandamos el pacienteId: el backend lo toma del token.
+     Asi nadie puede sacar un turno a nombre de otra persona. */
+  try {
+    await api("/api/turnos", { method: "POST", body: turnoEnConfirmacion });
+    modalReserva.hide();
+    await renderPanelTurnos();
+    renderMisTurnos();
+    toast("Turno reservado.");
+  } catch (e) {
+    modalReserva.hide();
+    toast(e.message, "danger");
+  }
+});
+
+async function renderMisTurnos() {
+  /* GET /api/turnos/mios -> el backend filtra por el id del token (anti-IDOR).
+     Nunca mandamos un id nuestro por la URL. */
+  const pend = document.getElementById("turnosPendientes");
+  const real = document.getElementById("turnosRealizados");
+  try {
+    const turnos = await api("/api/turnos/mios");
+    const card = t => `
+      <div class="card shadow-sm mb-2"><div class="card-body py-2 d-flex justify-content-between align-items-center">
+        <div><div class="fw-semibold">${esc(t.Profesional?.nombre)}</div>
+          <div class="text-muted small">${esc(t.Profesional?.especialidad)}</div>
+          <div class="text-muted small"><i class="bi bi-calendar3"></i> ${esc(t.fecha)} · ${esc(t.hora)} hs</div></div>
+        ${t.estado === "pendiente"
+          ? `<button class="btn btn-sm btn-outline-danger" onclick="cancelarTurno(${t.id})"><i class="bi bi-x-lg"></i></button>`
+          : `<span class="badge text-bg-secondary">Realizado</span>`}
+      </div></div>`;
+    const p = turnos.filter(t => t.estado === "pendiente");
+    const r = turnos.filter(t => t.estado === "realizado");
+    pend.innerHTML = p.length ? p.map(card).join("") : `<div class="text-muted small">No tenés turnos pendientes.</div>`;
+    real.innerHTML = r.length ? r.map(card).join("") : `<div class="text-muted small">Sin turnos anteriores.</div>`;
+  } catch (e) {
+    pend.innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`;
+  }
+}
+
+async function cancelarTurno(id) {
+  /* DELETE /api/turnos/:id -> ademas del rol, el backend verifica que el turno
+     sea TUYO (control de pertenencia). Si no, responde 403. */
+  try {
+    await api(`/api/turnos/${id}`, { method: "DELETE" });
+    renderMisTurnos();
+    if (profSeleccionado) await renderPanelTurnos();
+    toast("Turno cancelado.");
+  } catch (e) { toast(e.message, "danger"); }
+}
+
+async function renderEstudios() {
+  /* GET /api/estudios/mios -> filtrado por el token. Datos de salud = sensibles. */
+  const tb = document.getElementById("tablaEstudios");
+  try {
+    const estudios = await api("/api/estudios/mios");
+    if (!estudios.length) { tb.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-4">Sin estudios.</td></tr>`; return; }
+    tb.innerHTML = estudios.map(e => `
+      <tr>
+        <td>${esc(e.tipo)}${e.detalle ? `<div class="text-muted small">${esc(e.detalle)}</div>` : ""}</td>
+        <td class="text-muted small">${esc(e.Profesional?.nombre || "—")}</td>
+        <td>${esc(e.fecha || "—")}</td>
+        <td>${e.estado === "Disponible"
+              ? '<span class="badge text-bg-success">Disponible</span>'
+              : '<span class="badge text-bg-warning">Pendiente</span>'}</td>
+      </tr>`).join("");
+  } catch (e) {
+    tb.innerHTML = `<tr><td colspan="4"><div class="alert alert-danger mb-0">${esc(e.message)}</div></td></tr>`;
+  }
+}
+
+["fTipo","fEspecialidad","fProfesional","fTexto"].forEach(id =>
+  document.getElementById(id).addEventListener("input", renderProfesionales));
+function limpiarFiltros() {
+  ["fTipo","fEspecialidad","fProfesional","fTexto"].forEach(id => document.getElementById(id).value = "");
+  renderProfesionales();
+}
+
+/* =========================================================================
+   ============  PORTAL PROFESIONAL  ============
+   ========================================================================= */
+async function iniciarPortalProfesional() {
+  document.getElementById("portalProfesional").classList.remove("d-none");
+  document.getElementById("profNombre").textContent = usuario.nombre || "";
+  document.getElementById("profTipo").textContent = usuario.tipo || "";
+  await renderAgenda();
+  await renderListaPacientes();
+}
+
+async function renderAgenda() {
+  /* GET /api/turnos/mios -> el mismo endpoint, pero el backend ve que sos
+     profesional y te devuelve TU agenda (filtrada por tu id del token). */
+  const tb = document.getElementById("tablaAgenda");
+  try {
+    const turnos = await api("/api/turnos/mios");
+    if (!turnos.length) { tb.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-4">Sin turnos agendados.</td></tr>`; return; }
+    tb.innerHTML = turnos.map(t => `
+      <tr><td>${esc(t.fecha)}</td><td>${esc(t.hora)} hs</td><td>${esc(t.Paciente?.nombre)}</td>
+        <td>${t.estado === "pendiente"
+          ? '<span class="badge text-bg-primary">Pendiente</span>'
+          : '<span class="badge text-bg-secondary">Realizado</span>'}</td></tr>`).join("");
+  } catch (e) {
+    tb.innerHTML = `<tr><td colspan="4"><div class="alert alert-danger mb-0">${esc(e.message)}</div></td></tr>`;
+  }
+}
+
+let listaPacientesCache = [];
+async function renderListaPacientes() {
+  /* GET /api/pacientes -> SOLO profesionales. Un paciente recibe 403 acá. */
+  const cont = document.getElementById("listaPacientes");
+  try {
+    if (!listaPacientesCache.length) listaPacientesCache = await api("/api/pacientes");
+    const txt = (document.getElementById("buscarPaciente").value || "").trim().toLowerCase();
+    const lista = listaPacientesCache.filter(p =>
+      !txt || p.nombre.toLowerCase().includes(txt) || (p.dni || "").includes(txt));
+    cont.innerHTML = lista.map(p => `
+      <button class="list-group-item list-group-item-action ${pacienteAbierto===p.id?'active':''}"
+              onclick="abrirPaciente(${p.id})">
+        <div class="fw-semibold">${esc(p.nombre)}</div>
+        <div class="small ${pacienteAbierto===p.id?'':'text-muted'}">DNI ${esc(p.dni)}</div>
+      </button>`).join("") || `<div class="text-muted small">Sin pacientes.</div>`;
+  } catch (e) {
+    cont.innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`;
+  }
+}
+document.getElementById("buscarPaciente").addEventListener("input", renderListaPacientes);
+
+async function abrirPaciente(id) {
+  pacienteAbierto = id;
+  await renderListaPacientes();
+  await renderFichaPaciente();
+}
+
+async function renderFichaPaciente() {
+  const cont = document.getElementById("fichaPaciente");
+  const p = listaPacientesCache.find(x => x.id === pacienteAbierto);
+  if (!p) return;
+
+  cont.innerHTML = `<div class="card shadow-sm"><div class="card-body text-center py-5">
+    <span class="spinner-border spinner-border-sm"></span> Cargando ficha...</div></div>`;
+
+  try {
+    /* GET /api/pacientes/:id/historias y /estudios -> SOLO profesionales.
+       Acá el :id en la URL está OK porque verificarRol('profesional') ya frenó
+       a cualquier paciente antes de llegar al controlador. */
+    const [historias, estudios] = await Promise.all([
+      api(`/api/pacientes/${p.id}/historias`),
+      api(`/api/pacientes/${p.id}/estudios`),
+    ]);
+
+    cont.innerHTML = `
+      <div class="card shadow-sm mb-3">
+        <div class="card-body">
+          <div class="d-flex align-items-center gap-3">
+            <span class="d-inline-flex align-items-center justify-content-center bg-secondary-subtle text-secondary rounded-circle"
+                  style="width:52px;height:52px;"><i class="bi bi-person fs-3"></i></span>
+            <div><h2 class="h5 mb-0">${esc(p.nombre)}</h2>
+              <div class="text-muted small">DNI ${esc(p.dni)} · Nac. ${esc(p.nacimiento || "—")}</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-white fw-semibold"><i class="bi bi-journal-medical"></i> Historia clínica y observaciones</div>
+        <div class="card-body">
+          <div class="mb-3">
+            ${historias.length ? historias.map(h => `
+              <div class="border-start border-3 border-primary ps-3 mb-3">
+                <div class="small text-muted">${esc(h.fecha)} · ${esc(h.Profesional?.nombre || "—")}</div>
+                <div>${esc(h.texto)}</div>
+              </div>`).join("") : '<div class="text-muted small">Sin registros aún.</div>'}
+          </div>
+          <label class="form-label">Nueva observación</label>
+          <textarea id="nuevaObs" class="form-control mb-2" rows="2" placeholder="Escribí la observación..."></textarea>
+          <button class="btn btn-primary btn-sm" onclick="agregarObservacion(${p.id})">
+            <i class="bi bi-plus-lg"></i> Agregar a la historia</button>
+        </div>
+      </div>
+
+      <div class="card shadow-sm">
+        <div class="card-header bg-white fw-semibold"><i class="bi bi-clipboard2-plus"></i> Estudios del paciente</div>
+        <div class="card-body">
+          <ul class="list-group list-group-flush mb-3">
+            ${estudios.length ? estudios.map(e => `
+              <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                <div><div>${esc(e.tipo)}</div>
+                  ${e.detalle ? `<div class="text-muted small">${esc(e.detalle)}</div>` : ""}</div>
+                <span class="badge ${e.estado === "Disponible" ? "text-bg-success" : "text-bg-warning"}">${esc(e.estado)}</span>
+              </li>`).join("") : '<li class="list-group-item px-0 text-muted small">Sin estudios.</li>'}
+          </ul>
+          <label class="form-label">Solicitar nuevo estudio</label>
+          <div class="row g-2">
+            <div class="col-md-5">
+              <select id="tipoEstudio" class="form-select">
+                <option>Análisis de sangre</option>
+                <option>Análisis de bioquímica</option>
+                <option>Radiografía</option>
+                <option>Ecografía</option>
+              </select>
+            </div>
+            <div class="col-md-5"><input id="detalleEstudio" class="form-control" placeholder="Detalle (ej: hemograma completo)"></div>
+            <div class="col-md-2 d-grid">
+              <button class="btn btn-success" onclick="solicitarEstudio(${p.id})"><i class="bi bi-send"></i></button>
+            </div>
+          </div>
+          <div class="form-text">Le aparece al paciente en su sección "Estudios" como pendiente.</div>
+        </div>
+      </div>`;
+  } catch (e) {
+    cont.innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`;
+  }
+}
+
+async function agregarObservacion(pacienteId) {
+  /* POST /api/historias -> SOLO profesionales (verificarRol).
+     Un paciente que intente esto recibe 403 del backend. */
+  const texto = document.getElementById("nuevaObs").value.trim();
+  if (!texto) { toast("Escribí algo primero.", "warning"); return; }
+  try {
+    await api("/api/historias", { method: "POST", body: { pacienteId, texto } });
+    await renderFichaPaciente();
+    toast("Observación agregada.");
+  } catch (e) { toast(e.message, "danger"); }
+}
+
+async function solicitarEstudio(pacienteId) {
+  /* POST /api/estudios -> SOLO profesionales. El "solicitadoPorId" lo pone el
+     backend con tu id del token, no se manda desde acá. */
+  const tipo = document.getElementById("tipoEstudio").value;
+  const detalle = document.getElementById("detalleEstudio").value.trim();
+  try {
+    await api("/api/estudios", { method: "POST", body: { pacienteId, tipo, detalle } });
+    await renderFichaPaciente();
+    toast("Estudio solicitado.");
+  } catch (e) { toast(e.message, "danger"); }
+}
+</script>
+</body>
+</html>
